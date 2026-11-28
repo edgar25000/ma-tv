@@ -18,6 +18,7 @@ class SourceActivity : Activity() {
     private lateinit var tabX: android.widget.Button
     private lateinit var tabM: android.widget.Button
     private lateinit var status: TextView
+    private var remote: RemoteForm? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +54,12 @@ class SourceActivity : Activity() {
         }
 
         status = Ui.text(this, "", 16f, Ui.MUTED)
+
+        // Saisie depuis le Mac ou le téléphone (même Wi-Fi)
+        val ip = RemoteForm.localIp()
+        val remoteHint = Ui.text(this,
+            if (ip != null) "Plus simple : sur ton Mac ou téléphone (même Wi-Fi), ouvre  http://$ip:8765"
+            else "Saisie à distance indisponible (boîtier non connecté au réseau).", 16f, Ui.ACCENT)
 
         lateinit var connect: android.widget.Button
         connect = Ui.button(this, "Connecter", Ui.ACCENT, Ui.BG) {
@@ -100,6 +107,7 @@ class SourceActivity : Activity() {
             addView(title); addView(sub); addView(tabs)
             addView(xBox, lp(Ui.dp(context, 22f))); addView(mBox, lp(Ui.dp(context, 22f)))
             addView(actions, lp(Ui.dp(context, 26f)))
+            addView(remoteHint, lp(Ui.dp(context, 28f)))
         }
         setContentView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -108,6 +116,25 @@ class SourceActivity : Activity() {
         })
         setMode(xtream)
         (if (xtream) server else m3u).requestFocus()
+
+        remote = RemoteForm { f ->
+            runOnUiThread {
+                val m = f["m3u"].orEmpty().trim()
+                if (m.isNotEmpty()) {
+                    m3u.setText(m); setMode(false)
+                } else {
+                    server.setText(f["server"].orEmpty().trim()); user.setText(f["user"].orEmpty().trim())
+                    pass.setText(f["pass"].orEmpty().trim()); setMode(true)
+                }
+                status.text = "Reçu depuis ton Mac / téléphone…"
+                connect.performClick()
+            }
+        }.also { it.start() }
+    }
+
+    override fun onDestroy() {
+        remote?.stop()
+        super.onDestroy()
     }
 
     private fun setMode(x: Boolean) {
