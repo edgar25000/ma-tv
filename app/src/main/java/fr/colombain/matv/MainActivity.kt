@@ -48,6 +48,10 @@ class MainActivity : Activity() {
     private lateinit var prevName: TextView
     private lateinit var prevGroup: TextView
     private lateinit var prevHint: TextView
+    private lateinit var prevNext: TextView
+    private lateinit var progDone: View
+    private lateinit var progLeft: View
+    private lateinit var progBar: LinearLayout
 
     private var preview: ExoPlayer? = null
     private var previewUrl: String? = null
@@ -148,15 +152,23 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(live); addView(prevGroup)
         }
-        prevName = Ui.text(this, "", 24f).apply { typeface = Typeface.DEFAULT_BOLD }
-        val prevNext = Ui.text(this, "Le guide des programmes arrive bientôt.", 15f, Ui.MUTED)
+        prevName = Ui.text(this, "", 24f).apply { typeface = Typeface.DEFAULT_BOLD; maxLines = 2 }
+        prevNext = Ui.text(this, "", 15f, Ui.MUTED)
+        progDone = View(this).apply { background = Ui.rounded(Ui.ACCENT, d(2f).toFloat()) }
+        progLeft = View(this)
+        progBar = LinearLayout(this).apply {
+            background = Ui.rounded(Ui.SURFACE2, d(2f).toFloat())
+            addView(progDone, LinearLayout.LayoutParams(0, -1, 0f))
+            addView(progLeft, LinearLayout.LayoutParams(0, -1, 1f))
+        }
         val right = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(d(16f), d(84f), d(32f), d(24f))
             addView(previewBox, LinearLayout.LayoutParams(-1, d(10f)))
             addView(liveRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = d(18f) })
             addView(prevName, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(8f) })
-            addView(prevNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(8f) })
+            addView(progBar, LinearLayout.LayoutParams(-1, d(4f)).apply { topMargin = d(12f) })
+            addView(prevNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10f) })
         }
         // Cadre d'aperçu au format 16:9, calé sur la largeur disponible
         right.post {
@@ -183,6 +195,7 @@ class MainActivity : Activity() {
     private fun loadChannels(autoplay: Boolean = false) {
         thread {
             val saved = Store.load(this)
+            Epg.load(this)
             val demo = saved.isEmpty()
             val l = if (demo) Demo.channels else saved
             val g = listOf(SEARCH, ALL, FAVS) + l.map { it.group }.distinct()
@@ -200,7 +213,50 @@ class MainActivity : Activity() {
                 if (pos >= 0) list.setSelection(pos)
                 onChannelFocused(if (pos >= 0) pos else 0)
                 if (autoplay && pos >= 0) watch(pos)
+                refreshGuideIfNeeded()
             }
+        }
+    }
+
+    // Guide des programmes : mis à jour en arrière-plan s'il a plus de 20 h
+    private fun refreshGuideIfNeeded() {
+        val url = Epg.url(this, isDemo) ?: return
+        if (!Epg.needsUpdate(this, url)) return
+        val channels = all
+        thread {
+            try {
+                Epg.update(this, channels, url)
+                runOnUiThread { refreshInfo() }
+            } catch (_: Exception) { /* pas de guide : l'appli fonctionne sans */ }
+        }
+    }
+
+    private fun refreshInfo() {
+        listAdapter.notifyDataSetChanged()
+        val pos = list.selectedItemPosition
+        if (pos in shown.indices) showInfo(shown[pos])
+    }
+
+    private fun showInfo(ch: Channel) {
+        val (cur, next) = Epg.nowNext(ch.url)
+        if (cur != null) {
+            prevGroup.text = "${ch.name}  ·  ${Epg.hhmm(cur.start)} – ${Epg.hhmm(cur.stop)}"
+            prevName.text = cur.title
+            val total = (cur.stop - cur.start).coerceAtLeast(1)
+            val done = ((System.currentTimeMillis() - cur.start).toFloat() / total).coerceIn(0f, 1f)
+            (progDone.layoutParams as LinearLayout.LayoutParams).weight = done
+            (progLeft.layoutParams as LinearLayout.LayoutParams).weight = 1f - done
+            progBar.requestLayout()
+            progBar.visibility = View.VISIBLE
+        } else {
+            prevGroup.text = ch.group
+            prevName.text = ch.name
+            progBar.visibility = View.GONE
+        }
+        prevNext.text = when {
+            next != null -> "Ensuite  ·  ${Epg.hhmm(next.start)}  ·  ${next.title}"
+            cur == null -> "Pas de guide des programmes pour cette chaîne."
+            else -> ""
         }
     }
 
@@ -231,9 +287,7 @@ class MainActivity : Activity() {
 
     private fun onChannelFocused(pos: Int) {
         if (pos !in shown.indices) return
-        val ch = shown[pos]
-        prevName.text = ch.name
-        prevGroup.text = ch.group
+        showInfo(shown[pos])
         ui.removeCallbacks(startPreview)
         ui.postDelayed(startPreview, 700)
     }
@@ -311,8 +365,9 @@ class MainActivity : Activity() {
     }
 
     private fun tickClock() {
-        clock.text = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
-        ui.postDelayed({ tickClock() }, 20_000)
+        val t = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+        if (t != clock.text.toString()) { clock.text = t; if (shown.isNotEmpty()) refreshInfo() }
+        ui.postDelayed({ tickClock() }, 15_000)
     }
 
     private fun focusDrawable() = GradientDrawable().apply {
@@ -354,7 +409,7 @@ class MainActivity : Activity() {
             r.num.text = shownNums[i].toString()
             r.badge.text = short(ch.name)
             r.name.text = ch.name
-            r.sub.text = ch.group
+            r.sub.text = Epg.nowNext(ch.url).first?.title ?: ch.group
             r.star.visibility = if (ch.url in favs) View.VISIBLE else View.GONE
             return view
         }

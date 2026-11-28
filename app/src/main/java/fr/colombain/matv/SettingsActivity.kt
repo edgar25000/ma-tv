@@ -29,7 +29,8 @@ class SettingsActivity : Activity() {
         updateBtn = Ui.button(this, "Mettre à jour l'appli") { checkUpdate() }
         val demoBtn = Ui.button(this, "Revenir aux chaînes de démo") {
             Store.clear(this)
-            Store.prefs(this).edit().remove("type").apply()
+            Epg.clear(this)
+            Store.prefs(this).edit().remove("type").remove("epg_url").apply()
             status.text = "Chaînes de démo rétablies."
             setResult(RESULT_OK)
         }
@@ -68,6 +69,8 @@ class SettingsActivity : Activity() {
                 val l = if (type == "xtream") SourceLoader.loadXtream(p.getString("server", "")!!, p.getString("user", "")!!, p.getString("pass", "")!!)
                 else SourceLoader.loadM3u(p.getString("m3u", "")!!)
                 Store.save(this, l)
+                if (type != "xtream") p.edit().putString("epg_url", SourceLoader.lastEpgUrl).apply()
+                Epg.clear(this)
                 val s = (SystemClock.elapsedRealtime() - t0) / 1000.0
                 runOnUiThread { status.text = String.format("%,d chaînes actualisées en %.1f s", l.size, s); setResult(RESULT_OK) }
             } catch (e: Exception) {

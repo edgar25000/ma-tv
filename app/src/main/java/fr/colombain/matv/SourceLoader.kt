@@ -77,15 +77,21 @@ object SourceLoader {
         return out
     }
 
+    /** Lien du guide trouvé dans l'en-tête de la dernière playlist M3U (url-tvg / x-tvg-url). */
+    @Volatile var lastEpgUrl: String = ""
+
     fun loadM3u(urlRaw: String): List<Channel> {
         val out = ArrayList<Channel>(4096)
+        lastEpgUrl = ""
         BufferedReader(InputStreamReader(get(urlRaw.trim()), "UTF-8")).use { r ->
             var name = ""; var group = "Autres"; var epg = ""; var logo = ""
             var pending = false
             while (true) {
                 val line = r.readLine()?.trim() ?: break
                 if (line.isEmpty()) continue
-                if (line.startsWith("#EXTINF")) {
+                if (line.startsWith("#EXTM3U")) {
+                    lastEpgUrl = attr(line, "url-tvg").ifEmpty { attr(line, "x-tvg-url") }.split(',').first().trim()
+                } else if (line.startsWith("#EXTINF")) {
                     name = line.substringAfterLast(',').trim()
                     group = attr(line, "group-title").ifEmpty { "Autres" }
                     epg = attr(line, "tvg-id")

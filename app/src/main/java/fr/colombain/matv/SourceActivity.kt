@@ -80,7 +80,9 @@ class SourceActivity : Activity() {
                     Store.save(this, list)
                     prefs.edit().putString("type", if (isX) "xtream" else "m3u")
                         .putString("server", s).putString("user", u).putString("pass", p).putString("m3u", m)
-                        .putLong("loaded_at", System.currentTimeMillis()).apply()
+                        .putLong("loaded_at", System.currentTimeMillis())
+                        .putString("epg_url", if (isX) "" else SourceLoader.lastEpgUrl).apply()
+                    Epg.clear(this)
                     val secs = (SystemClock.elapsedRealtime() - t0) / 1000.0
                     runOnUiThread {
                         status.text = String.format("%,d chaînes chargées en %.1f s", list.size, secs)

@@ -41,6 +41,7 @@ class PlayerActivity : Activity() {
     private lateinit var bName: TextView
     private lateinit var bQuality: TextView
     private lateinit var bState: TextView
+    private lateinit var bNext: TextView
     private lateinit var clock: TextView
     private lateinit var digits: TextView
     private var typed = ""
@@ -95,6 +96,7 @@ class PlayerActivity : Activity() {
             addView(bQuality)
         }
         bState = Ui.text(this, "", 16f, Ui.MUTED)
+        bNext = Ui.text(this, "", 17f, Color.parseColor("#C9D0DC"))
         val help = Ui.text(this, "▲ ▼  Changer de chaîne      0-9  Numéro      OK  Infos      Retour  Liste",
             14f, Color.parseColor("#6B7485"))
         banner = LinearLayout(this).apply {
@@ -103,6 +105,7 @@ class PlayerActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(Color.parseColor("#F50A0C10"), Color.parseColor("#E00A0C10"), Color.TRANSPARENT))
             addView(top)
+            addView(bNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(14f) })
             addView(bState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(14f) })
             addView(help, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10f) })
         }
@@ -153,8 +156,11 @@ class PlayerActivity : Activity() {
 
         bNum.text = Session.nums.getOrNull(idx)?.toString() ?: ""
         bBadge.text = MainActivity.short(ch.name)
-        bGroup.text = ch.group
-        bName.text = ch.name
+        val (cur, next) = Epg.nowNext(ch.url)
+        bGroup.text = if (cur != null) "${ch.name}  ·  ${Epg.hhmm(cur.start)} – ${Epg.hhmm(cur.stop)}" else ch.group
+        bName.text = cur?.title ?: ch.name
+        bNext.text = next?.let { "Ensuite  ·  ${Epg.hhmm(it.start)}  ·  ${it.title}" } ?: ""
+        bNext.visibility = if (next != null) View.VISIBLE else View.GONE
         bQuality.visibility = View.GONE
         bState.setTextColor(Ui.MUTED)
         bState.text = "Chargement…"
