@@ -34,7 +34,8 @@ class MainActivity : Activity() {
     private var all: List<Channel> = emptyList()
     private var shown: List<Channel> = emptyList()
     private var shownNums: IntArray = IntArray(0)
-    private var groups: List<String> = listOf(ALL)
+    private var groups: List<String> = listOf(SEARCH, ALL, FAVS)
+    private var favs: Set<String> = emptySet()
     private var groupIndex = 0
     private var isDemo = true
 
@@ -72,7 +73,9 @@ class MainActivity : Activity() {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { selectGroup(pos) }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
-            setOnItemClickListener { _, _, pos, _ -> selectGroup(pos); list.requestFocus() }
+            setOnItemClickListener { _, _, pos, _ ->
+                if (pos == 0) openSearch() else { selectGroup(pos); list.requestFocus() }
+            }
             setOnKeyListener { _, code, e ->
                 if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_RIGHT) { list.requestFocus(); true } else false
             }
@@ -107,6 +110,7 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             setOnItemClickListener { _, _, pos, _ -> watch(pos) }
+            setOnItemLongClickListener { _, _, pos, _ -> toggleFav(pos); true }
             setOnKeyListener { _, code, e ->
                 if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT) { rail.requestFocus(); true } else false
             }
@@ -116,7 +120,7 @@ class MainActivity : Activity() {
             setPadding(d(24f), d(32f), d(16f), d(16f))
             addView(header)
             addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = d(18f) })
-            addView(Ui.text(context, "OK  Regarder      ◀  Catégories", 14f, Color.parseColor("#6B7485")),
+            addView(Ui.text(context, "OK  Regarder      Appui long OK  Favori      ◀  Catégories", 14f, Color.parseColor("#6B7485")),
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = d(12f) })
         }
 
@@ -181,12 +185,14 @@ class MainActivity : Activity() {
             val saved = Store.load(this)
             val demo = saved.isEmpty()
             val l = if (demo) Demo.channels else saved
-            val g = listOf(ALL) + l.map { it.group }.distinct()
+            val g = listOf(SEARCH, ALL, FAVS) + l.map { it.group }.distinct()
             runOnUiThread {
                 all = l; isDemo = demo; groups = g
+                favs = Favorites.all(this)
                 railAdapter.notifyDataSetChanged()
                 groupIndex = -1
-                selectGroup(0)
+                selectGroup(1)
+                rail.setSelection(1)
                 list.requestFocus()
                 // Reprend la dernière chaîne regardée si elle existe encore
                 val last = Store.prefs(this).getString("last_url", null)
@@ -198,14 +204,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun selectGroup(pos: Int) {
-        if (pos == groupIndex || pos !in groups.indices) return
+    private fun selectGroup(pos: Int, force: Boolean = false) {
+        if ((pos == groupIndex && !force) || pos !in groups.indices || pos == 0) return
         groupIndex = pos
         val g = groups[pos]
-        val idx = all.indices.filter { pos == 0 || all[it].group == g }
+        val idx = all.indices.filter {
+            when (pos) { 1 -> true; 2 -> all[it].url in favs; else -> all[it].group == g }
+        }
         shown = idx.map { all[it] }
         shownNums = IntArray(idx.size) { idx[it] + 1 }
-        catTitle.text = if (isDemo && pos == 0) "Toutes (démo)" else g
+        catTitle.text = when {
+            pos == 2 && shown.isEmpty() -> "Favoris — appui long sur OK sur une chaîne pour l'ajouter"
+            isDemo && pos == 1 -> "Toutes (démo)"
+            else -> g
+        }
         railAdapter.notifyDataSetChanged()
         listAdapter.notifyDataSetChanged()
         list.setSelection(0)
@@ -240,6 +252,19 @@ class MainActivity : Activity() {
         p.prepare()
     }
 
+    private fun toggleFav(pos: Int) {
+        if (pos !in shown.indices) return
+        val on = Favorites.toggle(this, shown[pos].url)
+        favs = Favorites.all(this)
+        android.widget.Toast.makeText(this, if (on) "★ Ajoutée aux favoris" else "Retirée des favoris", android.widget.Toast.LENGTH_SHORT).show()
+        if (groupIndex == 2) { selectGroup(2, force = true) } else listAdapter.notifyDataSetChanged()
+    }
+
+    private fun openSearch() {
+        Session.all = all
+        startActivity(Intent(this, SearchActivity::class.java))
+    }
+
     private fun watch(pos: Int) {
         if (pos !in shown.indices) return
         val ch = shown[pos]
@@ -258,7 +283,7 @@ class MainActivity : Activity() {
             if (i in shown.indices && i != list.selectedItemPosition) { list.setSelection(i); onChannelFocused(i) }
         } else if (Session.shown === all && all.isNotEmpty()) {
             // Le pavé numérique a basculé sur « Toutes »
-            groupIndex = -1; selectGroup(0)
+            groupIndex = -1; selectGroup(1); rail.setSelection(1)
             val i = Session.index
             if (i in shown.indices) { list.setSelection(i); onChannelFocused(i) }
         }
@@ -316,7 +341,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private class Row(val num: TextView, val badge: TextView, val name: TextView, val sub: TextView)
+    private class Row(val num: TextView, val badge: TextView, val name: TextView, val sub: TextView, val star: TextView)
 
     private inner class ChannelAdapter : BaseAdapter() {
         override fun getCount() = shown.size
@@ -330,6 +355,7 @@ class MainActivity : Activity() {
             r.badge.text = short(ch.name)
             r.name.text = ch.name
             r.sub.text = ch.group
+            r.star.visibility = if (ch.url in favs) View.VISIBLE else View.GONE
             return view
         }
 
@@ -347,6 +373,7 @@ class MainActivity : Activity() {
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val sub = Ui.text(c, "", 14f, Ui.MUTED).apply { isSingleLine = true }
+            val star = Ui.text(c, "★", 20f, Color.parseColor("#F5B544"))
             val texts = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(name); addView(sub)
@@ -360,13 +387,16 @@ class MainActivity : Activity() {
                     marginStart = Ui.dp(c, 12f); marginEnd = Ui.dp(c, 14f)
                 })
                 addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-                tag = Row(num, badge, name, sub)
+                addView(star)
+                tag = Row(num, badge, name, sub, star)
             }
         }
     }
 
     companion object {
         const val ALL = "Toutes"
+        const val FAVS = "Favoris"
+        const val SEARCH = "Rechercher"
 
         /** Sigle de la chaîne pour la vignette (ex. « France 24 English » → « F24 »). */
         fun short(name: String): String {

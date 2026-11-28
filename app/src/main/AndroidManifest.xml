@@ -28,6 +28,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustPan" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="stateVisible|adjustResize" />
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <activity
             android:name=".PlayerActivity"
