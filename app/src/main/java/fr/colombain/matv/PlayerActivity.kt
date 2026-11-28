@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -94,7 +95,7 @@ class PlayerActivity : Activity() {
             }
             override fun onPlayerError(error: PlaybackException) {
                 info.text = "Erreur : ${error.errorCodeName}\n${error.cause?.message ?: error.message ?: ""}"
-                info.visibility = TextView.VISIBLE
+                info.visibility = View.VISIBLE
             }
         })
 
@@ -105,7 +106,7 @@ class PlayerActivity : Activity() {
         p.prepare()
 
         // Le bandeau d'info disparaît après 8 s
-        info.postDelayed({ if (player?.playerError == null) info.visibility = TextView.GONE }, 8000)
+        info.postDelayed({ if (player?.playerError == null) info.visibility = View.GONE }, 8000)
     }
 
     private fun updateInfo() {
@@ -119,9 +120,9 @@ class PlayerActivity : Activity() {
     // OK sur la télécommande : réaffiche le bandeau d'info
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-            info.visibility = TextView.VISIBLE
+            info.visibility = View.VISIBLE
             updateInfo()
-            info.postDelayed({ if (player?.playerError == null) info.visibility = TextView.GONE }, 5000)
+            info.postDelayed({ if (player?.playerError == null) info.visibility = View.GONE }, 5000)
             return true
         }
         return super.onKeyDown(keyCode, event)
