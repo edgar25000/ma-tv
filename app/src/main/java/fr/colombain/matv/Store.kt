@@ -36,6 +36,9 @@ object Store {
 
     fun clear(c: Context) { file(c).delete() }
 
+    /** Copie locale du fichier M3U importé (pour pouvoir le relire). */
+    fun importedFile(c: Context) = File(c.filesDir, "source.m3u")
+
     private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
     // Identifiants de la source (restent uniquement sur le boîtier)

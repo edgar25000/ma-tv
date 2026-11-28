@@ -80,10 +80,13 @@ object SourceLoader {
     /** Lien du guide trouvé dans l'en-tête de la dernière playlist M3U (url-tvg / x-tvg-url). */
     @Volatile var lastEpgUrl: String = ""
 
-    fun loadM3u(urlRaw: String): List<Channel> {
+    fun loadM3u(urlRaw: String): List<Channel> = parseM3u(get(urlRaw.trim()))
+
+    /** Lit une playlist M3U depuis n'importe quelle source (lien ou fichier). */
+    fun parseM3u(stream: InputStream): List<Channel> {
         val out = ArrayList<Channel>(4096)
         lastEpgUrl = ""
-        BufferedReader(InputStreamReader(get(urlRaw.trim()), "UTF-8")).use { r ->
+        BufferedReader(InputStreamReader(stream, "UTF-8")).use { r ->
             var name = ""; var group = "Autres"; var epg = ""; var logo = ""
             var pending = false
             while (true) {

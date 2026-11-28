@@ -66,8 +66,11 @@ class SettingsActivity : Activity() {
         val t0 = SystemClock.elapsedRealtime()
         thread {
             try {
-                val l = if (type == "xtream") SourceLoader.loadXtream(p.getString("server", "")!!, p.getString("user", "")!!, p.getString("pass", "")!!)
-                else SourceLoader.loadM3u(p.getString("m3u", "")!!)
+                val l = when (type) {
+                    "xtream" -> SourceLoader.loadXtream(p.getString("server", "")!!, p.getString("user", "")!!, p.getString("pass", "")!!)
+                    "file" -> SourceLoader.parseM3u(Store.importedFile(this).inputStream())
+                    else -> SourceLoader.loadM3u(p.getString("m3u", "")!!)
+                }
                 Store.save(this, l)
                 if (type != "xtream") p.edit().putString("epg_url", SourceLoader.lastEpgUrl).apply()
                 Epg.clear(this)
