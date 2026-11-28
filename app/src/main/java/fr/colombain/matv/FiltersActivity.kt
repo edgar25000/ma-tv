@@ -46,7 +46,7 @@ class FiltersActivity : Activity() {
                 if (r.key != null) {
                     Filters.toggle(this@FiltersActivity, r.key, r.value)
                     hidden = Filters.hidden(this@FiltersActivity)
-                    adapter.notifyDataSetChanged()
+                    this@FiltersActivity.adapter.notifyDataSetChanged()
                     setResult(RESULT_OK)
                 }
             }

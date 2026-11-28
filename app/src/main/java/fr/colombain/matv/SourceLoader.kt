@@ -74,7 +74,97 @@ object SourceLoader {
             }
             r.endArray()
         }
+
+        // 4. Films (vidéo à la demande) — facultatif : certains abonnements n'en ont pas
+        try {
+            val vcats = HashMap<String, String>()
+            JsonReader(InputStreamReader(get("$base&action=get_vod_categories"), "UTF-8")).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var id = ""; var name = ""
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "category_id" -> id = str(r); "category_name" -> name = str(r); else -> r.skipValue()
+                    }
+                    r.endObject()
+                    vcats[id] = name
+                }
+                r.endArray()
+            }
+            JsonReader(InputStreamReader(get("$base&action=get_vod_streams"), "UTF-8")).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var id = ""; var name = ""; var cat = ""; var logo = ""; var ext = "mp4"
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "stream_id" -> id = str(r); "name" -> name = str(r); "category_id" -> cat = str(r)
+                        "stream_icon" -> logo = str(r); "container_extension" -> ext = str(r).ifEmpty { "mp4" }
+                        else -> r.skipValue()
+                    }
+                    r.endObject()
+                    if (id.isNotEmpty()) out.add(Channel(vcats[cat] ?: "Films", name.trim(), "$server/movie/$user/$pass/$id.$ext", "", logo))
+                }
+                r.endArray()
+            }
+        } catch (_: Exception) { }
+
+        // 5. Séries (la liste des épisodes est chargée à l'ouverture d'une série)
+        try {
+            val scats = HashMap<String, String>()
+            JsonReader(InputStreamReader(get("$base&action=get_series_categories"), "UTF-8")).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var id = ""; var name = ""
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "category_id" -> id = str(r); "category_name" -> name = str(r); else -> r.skipValue()
+                    }
+                    r.endObject()
+                    scats[id] = name
+                }
+                r.endArray()
+            }
+            JsonReader(InputStreamReader(get("$base&action=get_series"), "UTF-8")).use { r ->
+                r.beginArray()
+                while (r.hasNext()) {
+                    var id = ""; var name = ""; var cat = ""; var cover = ""
+                    r.beginObject()
+                    while (r.hasNext()) when (r.nextName()) {
+                        "series_id" -> id = str(r); "name" -> name = str(r); "category_id" -> cat = str(r)
+                        "cover" -> cover = str(r); else -> r.skipValue()
+                    }
+                    r.endObject()
+                    if (id.isNotEmpty()) out.add(Channel(scats[cat] ?: "Séries", name.trim(), Vod.XTREAM_SERIES + id, "", cover))
+                }
+                r.endArray()
+            }
+        } catch (_: Exception) { }
         return out
+    }
+
+    /** Épisodes d'une série Xtream (bloquant). */
+    fun xtreamEpisodes(c: android.content.Context, seriesId: String): List<Channel> {
+        val p = Store.prefs(c)
+        val server = normalizeServer(p.getString("server", "")!!)
+        val user = p.getString("user", "")!!; val pass = p.getString("pass", "")!!
+        val u = URLEncoder.encode(user, "UTF-8"); val w = URLEncoder.encode(pass, "UTF-8")
+        val json = org.json.JSONObject(get("$server/player_api.php?username=$u&password=$w&action=get_series_info&series_id=$seriesId")
+            .bufferedReader().use { it.readText() })
+        val eps = json.optJSONObject("episodes") ?: return emptyList()
+        val out = ArrayList<Channel>()
+        for (season in eps.keys()) {
+            val arr = eps.optJSONArray(season) ?: continue
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONObject(i)
+                val id = e.optString("id"); if (id.isEmpty()) continue
+                val sn = e.optString("season", season).toIntOrNull() ?: 0
+                val en = e.optString("episode_num").toIntOrNull() ?: (i + 1)
+                val ext = e.optString("container_extension").ifEmpty { "mp4" }
+                val title = e.optString("title").ifEmpty { "Épisode $en" }
+                out.add(Channel("Saison $sn", String.format("S%02d E%02d · %s", sn, en, title), "$server/series/$user/$pass/$id.$ext", "", ""))
+            }
+        }
+        return out.sortedWith(compareBy({ Vod.numbers(it.name).first }, { Vod.numbers(it.name).second }))
     }
 
     /** Lien du guide trouvé dans l'en-tête de la dernière playlist M3U (url-tvg / x-tvg-url). */
