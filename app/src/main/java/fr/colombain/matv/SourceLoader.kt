@@ -81,6 +81,8 @@ object SourceLoader {
     @Volatile var lastEpgUrl: String = ""
 
     const val FREEBOX = "http://mafreebox.freebox.fr/freeboxtv/playlist.m3u"
+    /** Playlist de test : uniquement des flux gratuits diffusés par les chaînes elles-mêmes. */
+    const val TEST_PLAYLIST = "https://raw.githubusercontent.com/edgar25000/ma-tv/main/playlists/legale.m3u"
 
     fun loadM3u(urlRaw: String): List<Channel> {
         val list = parseM3u(get(urlRaw.trim()))

@@ -54,10 +54,14 @@ class SourceActivity : Activity() {
         val freebox = Ui.button(this, "Abonné Free : utiliser les chaînes de ma Freebox") {
             m3u.setText(SourceLoader.FREEBOX)
         }
+        val testList = Ui.button(this, "Playlist de test légale (chaînes officielles gratuites)") {
+            m3u.setText(SourceLoader.TEST_PLAYLIST)
+        }
         mBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(m3u)
             addView(freebox, lp(gap))
+            addView(testList, lp(gap))
         }
 
         status = Ui.text(this, "", 16f, Ui.MUTED)
