@@ -56,9 +56,10 @@ class SourceActivity : Activity() {
         status = Ui.text(this, "", 16f, Ui.MUTED)
 
         // Saisie depuis le Mac ou le téléphone (même Wi-Fi)
-        val ip = RemoteForm.localIp()
+        val ips = RemoteForm.localIps()
         val remoteHint = Ui.text(this,
-            if (ip != null) "Plus simple : sur ton Mac ou téléphone (même Wi-Fi), ouvre  http://$ip:8765"
+            if (ips.isNotEmpty()) "Plus simple : sur ton Mac ou téléphone (même Wi-Fi), ouvre  " +
+                ips.take(3).joinToString("   ou   ") { "http://$it:8765" }
             else "Saisie à distance indisponible (boîtier non connecté au réseau).", 16f, Ui.ACCENT)
 
         lateinit var connect: android.widget.Button

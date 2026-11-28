@@ -73,13 +73,21 @@ class RemoteForm(private val onReceived: (Map<String, String>) -> Unit) {
     }.toMap()
 
     companion object {
-        /** Adresse du boîtier sur le réseau de la maison (ex. 192.168.1.42), ou null. */
-        fun localIp(): String? = try {
+        /**
+         * Adresses du boîtier sur le réseau de la maison, la plus probable d'abord.
+         * On écarte les interfaces internes (Wi-Fi Direct, point d'accès…) qui ont
+         * aussi une adresse « locale » mais ne sont pas joignables depuis le Mac.
+         */
+        fun localIps(): List<String> = try {
             NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback }
-                .flatMap { it.inetAddresses.toList() }
-                .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
-        } catch (e: Exception) { null }
+                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+                .filter { n -> listOf("p2p", "ap", "dummy", "rmnet", "tun", "docker", "rndis", "swlan").none { n.name.startsWith(it) } }
+                .sortedBy { n -> when { n.name.startsWith("eth") -> 0; n.name.startsWith("wlan") -> 1; else -> 2 } }
+                .flatMap { n -> n.inetAddresses.toList().filter { it is Inet4Address && it.isSiteLocalAddress }.map { it.hostAddress!! } }
+                .distinct()
+        } catch (e: Exception) { emptyList() }
+
+        fun localIp(): String? = localIps().firstOrNull()
 
         private const val STYLE = "<meta name=viewport content='width=device-width,initial-scale=1'><style>" +
             "body{margin:0;background:#0E1116;color:#F2F4F8;font:16px -apple-system,system-ui,sans-serif;display:flex;justify-content:center}" +
