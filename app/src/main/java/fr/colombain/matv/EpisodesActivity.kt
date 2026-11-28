@@ -19,7 +19,7 @@ class EpisodesActivity : BrowseActivity() {
                 runOnUiThread {
                     if (eps == null) { status.text = "Impossible de charger les épisodes."; return@runOnUiThread }
                     status.text = ""
-                    setItems(eps.map { toItem(it, it.group) })
+                    showItems(eps.map { toItem(it, it.group) })
                 }
             }
             return emptyList()

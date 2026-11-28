@@ -96,11 +96,11 @@ abstract class BrowseActivity : Activity() {
             addView(View(context).apply { setBackgroundColor(Color.parseColor("#1E232C")) }, LinearLayout.LayoutParams(d(1f), -1))
             addView(center, LinearLayout.LayoutParams(0, -1, 1f))
         })
-        setItems(loadItems())
+        showItems(loadItems())
         list.requestFocus()
     }
 
-    protected fun setItems(l: List<Item>) {
+    protected fun showItems(l: List<Item>) {
         items = l
         groups = listOf(allLabel) + l.map { it.group }.distinct()
         groupIndex = -1
