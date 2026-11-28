@@ -159,11 +159,23 @@ object SourceLoader {
     }
 
     fun get(url: String, redirects: Int = 5): InputStream {
+        return try {
+            getStandard(url, redirects)
+        } catch (e: java.io.IOException) {
+            // Certains petits serveurs (dont celui de la Freebox) ferment la connexion
+            // d'une façon que le client standard d'Android n'aime pas : on réessaie en HTTP simple.
+            if (url.startsWith("http://")) rawGet(url, redirects) else throw e
+        }
+    }
+
+    private fun getStandard(url: String, redirects: Int): InputStream {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = false
         c.setRequestProperty("User-Agent", "MaTV/1.0")
+        c.setRequestProperty("Connection", "close")
+        c.setRequestProperty("Accept-Encoding", "identity")
         val code = c.responseCode
         if (code in 300..399 && redirects > 0) {
             val loc = c.getHeaderField("Location") ?: throw IllegalStateException("Redirection sans adresse")
@@ -172,5 +184,49 @@ object SourceLoader {
         }
         if (code !in 200..299) throw IllegalStateException("Le serveur répond : erreur $code")
         return c.inputStream
+    }
+
+    /** Requête HTTP/1.0 minimale, lue directement sur la connexion réseau. */
+    private fun rawGet(url: String, redirects: Int): InputStream {
+        val u = URL(url)
+        val port = if (u.port > 0) u.port else 80
+        val sock = java.net.Socket()
+        sock.connect(java.net.InetSocketAddress(u.host, port), 10_000)
+        sock.soTimeout = 30_000
+        val path = (u.path.ifEmpty { "/" }) + (u.query?.let { "?$it" } ?: "")
+        sock.getOutputStream().apply {
+            write("GET $path HTTP/1.0\r\nHost: ${u.host}\r\nUser-Agent: MaTV/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray())
+            flush()
+        }
+        val input = java.io.BufferedInputStream(sock.getInputStream(), 64 * 1024)
+        fun line(): String {
+            val sb = StringBuilder()
+            while (true) {
+                val c = input.read()
+                if (c < 0 || c == '\n'.code) return sb.toString().trimEnd('\r')
+                sb.append(c.toChar())
+            }
+        }
+        val status = line()
+        val code = status.split(' ').getOrNull(1)?.toIntOrNull()
+        var location: String? = null
+        while (true) {
+            val h = line()
+            if (h.isEmpty()) break
+            if (h.lowercase().startsWith("location:")) location = h.substringAfter(':').trim()
+        }
+        if (code == null) {
+            // Pas d'en-tête HTTP : le serveur envoie directement le contenu
+            sock.close()
+            throw IllegalStateException("Réponse inattendue du serveur")
+        }
+        if (code in 300..399 && location != null && redirects > 0) {
+            sock.close()
+            return get(URL(u, location).toString(), redirects - 1)
+        }
+        if (code !in 200..299) { sock.close(); throw IllegalStateException("Le serveur répond : erreur $code") }
+        return object : java.io.FilterInputStream(input) {
+            override fun close() { try { super.close() } finally { sock.close() } }
+        }
     }
 }
