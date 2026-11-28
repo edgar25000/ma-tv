@@ -187,6 +187,15 @@ class MainActivity : Activity() {
             addView(right, LinearLayout.LayoutParams(0, -1, 1f))
         })
 
+        val noFrame = ColorDrawable(Color.TRANSPARENT)
+        for (lv in listOf(rail, list)) {
+            lv.selector = noFrame
+            lv.onFocusChangeListener = View.OnFocusChangeListener { v, has ->
+                (v as ListView).selector = if (has) focusDrawable() else noFrame
+                railAdapter.notifyDataSetChanged()
+            }
+        }
+
         tickClock()
         loadChannels(autoplay = savedInstanceState == null)
     }
@@ -389,6 +398,7 @@ class MainActivity : Activity() {
                 setPadding(Ui.dp(context, 12f), Ui.dp(context, 11f), Ui.dp(context, 12f), Ui.dp(context, 11f))
             }
             val on = i == groupIndex
+            t.background = if (on && !rail.hasFocus()) Ui.rounded(Ui.SURFACE, Ui.dp(this@MainActivity, 10f).toFloat()) else null
             t.text = groups[i]
             t.setTextColor(if (on) Ui.TEXT else Ui.MUTED)
             t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
