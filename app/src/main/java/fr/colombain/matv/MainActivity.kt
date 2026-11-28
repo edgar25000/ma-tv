@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         }
 
         tickClock()
-        loadChannels(autoplay = savedInstanceState == null)
+        loadChannels()
     }
 
     // Relit les chaînes enregistrées (ou la démo) — démarrage instantané
@@ -406,7 +406,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private class Row(val num: TextView, val badge: TextView, val name: TextView, val sub: TextView, val star: TextView)
+    private class Row(val num: TextView, val badge: TextView, val logo: android.widget.ImageView,
+                      val name: TextView, val sub: TextView, val star: TextView)
 
     private inner class ChannelAdapter : BaseAdapter() {
         override fun getCount() = shown.size
@@ -418,6 +419,7 @@ class MainActivity : Activity() {
             val ch = shown[i]
             r.num.text = shownNums[i].toString()
             r.badge.text = short(ch.name)
+            Logos.show(this@MainActivity, ch.logo, r.logo, r.badge)
             r.name.text = ch.name
             r.sub.text = Epg.nowNext(ch.url).first?.title ?: ch.group
             r.star.visibility = if (ch.url in favs) View.VISIBLE else View.GONE
@@ -430,7 +432,15 @@ class MainActivity : Activity() {
             val badge = Ui.text(c, "", 11f, Color.parseColor("#C9D0DC")).apply {
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
+            }
+            val logo = android.widget.ImageView(c).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                val p = Ui.dp(c, 4f); setPadding(p, p, p, p)
+            }
+            val badgeBox = FrameLayout(c).apply {
                 background = Ui.rounded(Ui.SURFACE2, Ui.dp(c, 8f).toFloat())
+                addView(badge, FrameLayout.LayoutParams(-1, -1))
+                addView(logo, FrameLayout.LayoutParams(-1, -1))
             }
             val name = Ui.text(c, "", 17f).apply {
                 typeface = Typeface.DEFAULT_BOLD
@@ -448,12 +458,12 @@ class MainActivity : Activity() {
                 minimumHeight = Ui.dp(c, 62f)
                 setPadding(Ui.dp(c, 12f), Ui.dp(c, 8f), Ui.dp(c, 16f), Ui.dp(c, 8f))
                 addView(num, LinearLayout.LayoutParams(Ui.dp(c, 34f), -2))
-                addView(badge, LinearLayout.LayoutParams(Ui.dp(c, 54f), Ui.dp(c, 36f)).apply {
+                addView(badgeBox, LinearLayout.LayoutParams(Ui.dp(c, 54f), Ui.dp(c, 36f)).apply {
                     marginStart = Ui.dp(c, 12f); marginEnd = Ui.dp(c, 14f)
                 })
                 addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(star)
-                tag = Row(num, badge, name, sub, star)
+                tag = Row(num, badge, logo, name, sub, star)
             }
         }
     }

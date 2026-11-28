@@ -37,6 +37,8 @@ class PlayerActivity : Activity() {
     private lateinit var banner: LinearLayout
     private lateinit var bNum: TextView
     private lateinit var bBadge: TextView
+    private lateinit var bLogo: android.widget.ImageView
+    private var previous: Channel? = null
     private lateinit var bGroup: TextView
     private lateinit var bName: TextView
     private lateinit var bQuality: TextView
@@ -63,7 +65,15 @@ class PlayerActivity : Activity() {
         bBadge = Ui.text(this, "", 14f, Color.parseColor("#C9D0DC")).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+        }
+        bLogo = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(d(5f), d(5f), d(5f), d(5f))
+        }
+        val badgeBox = FrameLayout(this).apply {
             background = Ui.rounded(Ui.SURFACE2, d(10f).toFloat())
+            addView(bBadge, FrameLayout.LayoutParams(-1, -1))
+            addView(bLogo, FrameLayout.LayoutParams(-1, -1))
         }
         val live = Ui.text(this, "EN DIRECT", 12f, Ui.BG).apply {
             typeface = Typeface.DEFAULT_BOLD
@@ -91,13 +101,13 @@ class PlayerActivity : Activity() {
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(bNum, LinearLayout.LayoutParams(d(44f), -2))
-            addView(bBadge, LinearLayout.LayoutParams(d(72f), d(48f)).apply { marginStart = d(16f); marginEnd = d(18f) })
+            addView(badgeBox, LinearLayout.LayoutParams(d(72f), d(48f)).apply { marginStart = d(16f); marginEnd = d(18f) })
             addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
             addView(bQuality)
         }
         bState = Ui.text(this, "", 16f, Ui.MUTED)
         bNext = Ui.text(this, "", 17f, Color.parseColor("#C9D0DC"))
-        val help = Ui.text(this, "▲ ▼  Changer de chaîne      0-9  Numéro      OK  Infos      Retour  Liste",
+        val help = Ui.text(this, "▲ ▼  Chaînes      ◀  Chaîne précédente      ▶  Audio / sous-titres      0-9  Numéro      OK  Infos      Retour  Liste",
             14f, Color.parseColor("#6B7485"))
         banner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -150,12 +160,15 @@ class PlayerActivity : Activity() {
         val list = Session.shown
         if (list.isEmpty()) return
         val idx = ((i % list.size) + list.size) % list.size
-        Session.index = idx
+        val old = list.getOrNull(Session.index)
         val ch = list[idx]
+        if (old != null && old.url != ch.url && player?.currentMediaItem != null) previous = old
+        Session.index = idx
         Store.prefs(this).edit().putString("last_url", ch.url).apply()
 
         bNum.text = Session.nums.getOrNull(idx)?.toString() ?: ""
         bBadge.text = MainActivity.short(ch.name)
+        Logos.show(this, ch.logo, bLogo, bBadge)
         val (cur, next) = Epg.nowNext(ch.url)
         bGroup.text = if (cur != null) "${ch.name}  ·  ${Epg.hhmm(cur.start)} – ${Epg.hhmm(cur.stop)}" else ch.group
         bName.text = cur?.title ?: ch.name
@@ -203,8 +216,48 @@ class PlayerActivity : Activity() {
         if (pos >= 0) tune(pos)
     }
 
+    // Retour à la chaîne précédente (alterner entre deux chaînes)
+    private fun goPrevious() {
+        val p = previous ?: return
+        var pos = Session.shown.indexOfFirst { it.url == p.url }
+        if (pos < 0) {
+            Session.useAll()
+            pos = Session.shown.indexOfFirst { it.url == p.url }
+        }
+        if (pos >= 0) tune(pos)
+    }
+
+    // Choix de la langue audio ou des sous-titres (quand la chaîne en propose plusieurs)
+    private fun chooseTracks() {
+        val p = player ?: return
+        val groups = p.currentTracks.groups
+        val audio = groups.count { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+        val text = groups.count { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+        val options = ArrayList<Pair<String, Int>>()
+        if (audio > 0) options.add("Langue audio ($audio)" to androidx.media3.common.C.TRACK_TYPE_AUDIO)
+        if (text > 0) options.add("Sous-titres ($text)" to androidx.media3.common.C.TRACK_TYPE_TEXT)
+        if (options.isEmpty() || (audio <= 1 && text == 0)) {
+            bState.setTextColor(Ui.MUTED)
+            bState.text = "Cette chaîne n'a qu'une seule piste audio et pas de sous-titres."
+            showBanner()
+            return
+        }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Audio et sous-titres")
+            .setItems(options.map { it.first }.toTypedArray()) { _, which ->
+                val type = options[which].second
+                androidx.media3.ui.TrackSelectionDialogBuilder(this, options[which].first.substringBefore(" ("), p, type)
+                    .setTheme(android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setShowDisableOption(type == androidx.media3.common.C.TRACK_TYPE_TEXT)
+                    .build().show()
+            }
+            .show()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_LAST_CHANNEL -> { goPrevious(); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS -> { chooseTracks(); return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { tune(Session.index - 1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { tune(Session.index + 1); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> {

@@ -15,7 +15,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "0.6.$buildNumber"
+        versionName = "0.7.$buildNumber"
     }
 
     // Clé de signature fixe : indispensable pour installer les mises à jour par-dessus
