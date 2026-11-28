@@ -172,11 +172,11 @@ class MainActivity : Activity() {
         })
 
         tickClock()
-        loadChannels()
+        loadChannels(autoplay = savedInstanceState == null)
     }
 
     // Relit les chaînes enregistrées (ou la démo) — démarrage instantané
-    private fun loadChannels() {
+    private fun loadChannels(autoplay: Boolean = false) {
         thread {
             val saved = Store.load(this)
             val demo = saved.isEmpty()
@@ -193,6 +193,7 @@ class MainActivity : Activity() {
                 val pos = shown.indexOfFirst { it.url == last }
                 if (pos >= 0) list.setSelection(pos)
                 onChannelFocused(if (pos >= 0) pos else 0)
+                if (autoplay && pos >= 0) watch(pos)
             }
         }
     }
@@ -243,7 +244,24 @@ class MainActivity : Activity() {
         if (pos !in shown.indices) return
         val ch = shown[pos]
         Store.prefs(this).edit().putString("last_url", ch.url).apply()
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra("url", ch.url))
+        Session.all = all
+        Session.shown = shown
+        Session.nums = shownNums
+        Session.index = pos
+        startActivity(Intent(this, PlayerActivity::class.java))
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (Session.shown === shown) {
+            val i = Session.index
+            if (i in shown.indices && i != list.selectedItemPosition) { list.setSelection(i); onChannelFocused(i) }
+        } else if (Session.shown === all && all.isNotEmpty()) {
+            // Le pavé numérique a basculé sur « Toutes »
+            groupIndex = -1; selectGroup(0)
+            val i = Session.index
+            if (i in shown.indices) { list.setSelection(i); onChannelFocused(i) }
+        }
     }
 
     override fun onStart() {
