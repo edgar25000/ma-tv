@@ -19,6 +19,13 @@ class SourceActivity : Activity() {
     private lateinit var tabM: android.widget.Button
     private lateinit var tabF: android.widget.Button
     private lateinit var fBox: LinearLayout
+    // Mémorise ce qui est tapé (même si la connexion échoue) pour ne pas avoir à le retaper
+    private var saveDraft: () -> Unit = {}
+
+    override fun onPause() {
+        saveDraft()
+        super.onPause()
+    }
     private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +87,7 @@ class SourceActivity : Activity() {
             val isX = mode == "xtream"
             val s = server.text.toString().trim(); val u = user.text.toString().trim()
             val p = pass.text.toString().trim(); val m = m3u.text.toString().trim()
+            saveDraft()
             if (isX && (s.isEmpty() || u.isEmpty() || p.isEmpty())) { status.text = "Remplis les 3 cases."; return@button }
             if (!isX && m.isEmpty()) { status.text = "Colle le lien M3U."; return@button }
 
@@ -129,6 +137,10 @@ class SourceActivity : Activity() {
             setBackgroundColor(Ui.BG)
             addView(column, LinearLayout.LayoutParams(Ui.dp(context, 640f), -2))
         })
+        saveDraft = {
+            prefs.edit().putString("server", server.text.toString().trim()).putString("user", user.text.toString().trim())
+                .putString("pass", pass.text.toString().trim()).putString("m3u", m3u.text.toString().trim()).apply()
+        }
         setMode(mode)
         when (mode) { "xtream" -> server.requestFocus(); "m3u" -> m3u.requestFocus(); else -> pick.requestFocus() }
 
