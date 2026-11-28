@@ -14,15 +14,18 @@
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:windowSoftInputMode="adjustPan">
+            android:name=".HubActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustPan" />
+        <activity android:name=".SeriesActivity" android:exported="false" />
+        <activity android:name=".EpisodesActivity" android:exported="false" />
+        <activity android:name=".FiltersActivity" android:exported="false" />
         <activity
             android:name=".SourceActivity"
             android:exported="false"

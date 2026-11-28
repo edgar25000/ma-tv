@@ -15,8 +15,32 @@ import org.json.JSONObject
 object Updater {
     private const val API = "https://api.github.com/repos/edgar25000/ma-tv/releases/latest"
 
+    private const val LATEST_PAGE = "https://github.com/edgar25000/ma-tv/releases/latest"
+
     /** Renvoie (numéro de version, lien du fichier) de la dernière version, ou null. */
-    fun latest(): Pair<Int, String>? {
+    fun latest(): Pair<Int, String>? = try { latestFromApi() } catch (e: Exception) { latestFromPage() }
+
+    /**
+     * Méthode de secours (sans l'API GitHub, limitée en nombre d'appels) :
+     * la page « latest » redirige vers « …/tag/vNN », ce qui donne le numéro.
+     */
+    private fun latestFromPage(): Pair<Int, String>? {
+        var url = LATEST_PAGE
+        repeat(5) {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10_000; c.readTimeout = 10_000
+            c.setRequestProperty("User-Agent", "MaTV/1.0")
+            val loc = c.getHeaderField("Location"); c.disconnect()
+            if (loc == null) return null
+            val tag = Regex("/tag/v(\\d+)").find(loc)?.groupValues?.get(1)?.toIntOrNull()
+            if (tag != null) return tag to "https://github.com/edgar25000/ma-tv/releases/download/v$tag/ma-tv.apk"
+            url = java.net.URL(java.net.URL(url), loc).toString()
+        }
+        return null
+    }
+
+    private fun latestFromApi(): Pair<Int, String>? {
         val json = JSONObject(SourceLoader.get(API).bufferedReader().use { it.readText() })
         val num = json.optString("tag_name").removePrefix("v").toIntOrNull() ?: return null
         val assets = json.optJSONArray("assets") ?: return null
@@ -66,10 +90,17 @@ object Updater {
 // Reçoit la réponse d'Android pendant l'installation et affiche l'écran de confirmation
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -99) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @Suppress("DEPRECATION")
-            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        when (val st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -99)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            PackageInstaller.STATUS_SUCCESS -> {}
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "code $st"
+                android.widget.Toast.makeText(c, "Installation refusée : $msg", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

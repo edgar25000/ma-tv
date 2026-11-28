@@ -84,7 +84,6 @@ class MainActivity : Activity() {
                 when (groups.getOrNull(pos)) {
                     SEARCH -> openSearch()
                     SETTINGS -> startActivityForResult(Intent(this@MainActivity, SettingsActivity::class.java), 2)
-                    FILMS -> startActivity(Intent(this@MainActivity, FilmsActivity::class.java))
                     else -> { selectGroup(pos); list.requestFocus() }
                 }
             }
@@ -118,7 +117,7 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             setOnItemClickListener { _, _, pos, _ -> watch(pos) }
-            setOnItemLongClickListener { _, _, pos, _ -> toggleFav(pos); true }
+            setOnItemLongClickListener { _, _, pos, _ -> channelMenu(pos); true }
             setOnKeyListener { _, code, e ->
                 if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT) { rail.requestFocus(); true } else false
             }
@@ -128,7 +127,7 @@ class MainActivity : Activity() {
             setPadding(d(24f), d(32f), d(16f), d(16f))
             addView(header)
             addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = d(18f) })
-            addView(Ui.text(context, "OK  Regarder      Appui long OK  Favori      ◀  Catégories", 14f, Color.parseColor("#6B7485")),
+            addView(Ui.text(context, "OK  Regarder      Appui long OK  Favori / Masquer      ◀  Catégories", 14f, Color.parseColor("#6B7485")),
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = d(12f) })
         }
 
@@ -209,7 +208,7 @@ class MainActivity : Activity() {
             isClickable = true
             addView(brand)
             addView(line, LinearLayout.LayoutParams(d(120f), d(4f)).apply { topMargin = d(18f) })
-            visibility = if (savedInstanceState == null) View.VISIBLE else View.GONE
+            visibility = View.GONE   // l'écran de lancement est sur l'accueil général
         }
         splashShownAt = System.currentTimeMillis()
         setContentView(FrameLayout(this).apply {
@@ -234,16 +233,13 @@ class MainActivity : Activity() {
     // Relit les chaînes enregistrées (ou la démo) — démarrage instantané
     private fun loadChannels(autoplay: Boolean = false) {
         thread {
-            val saved = Store.load(this)
+            Session.reload(this)
             Epg.load(this)
-            val demo = saved.isEmpty()
-            val everything = if (demo) Demo.channels else saved
-            val (movies, l) = everything.partition { Vod.isMovie(it) }
-            val actions = if (movies.isEmpty()) listOf(SEARCH, SETTINGS) else listOf(SEARCH, SETTINGS, FILMS)
-            val g = actions + listOf(ALL, FAVS) + l.map { it.group }.distinct()
+            val demo = Session.isDemo
+            val l = Session.all
+            val g = listOf(SEARCH, SETTINGS, ALL, FAVS) + l.map { it.group }.distinct()
             runOnUiThread {
                 all = l; isDemo = demo; groups = g
-                Session.movies = movies
                 favs = Favorites.all(this)
                 railAdapter.notifyDataSetChanged()
                 groupIndex = -1
@@ -357,6 +353,21 @@ class MainActivity : Activity() {
         p.setMediaItem(MediaItem.fromUri(url))
         p.playWhenReady = true
         p.prepare()
+    }
+
+    private fun channelMenu(pos: Int) {
+        if (pos !in shown.indices) return
+        val ch = shown[pos]
+        val fav = ch.url in favs
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(ch.name)
+            .setItems(arrayOf(if (fav) "Retirer des favoris" else "Ajouter aux favoris", "Masquer cette chaîne")) { _, which ->
+                if (which == 0) toggleFav(pos) else {
+                    Filters.hideChannel(this, ch.url)
+                    android.widget.Toast.makeText(this, "Chaîne masquée (Réglages › Pays et catégories pour la réafficher)", android.widget.Toast.LENGTH_LONG).show()
+                    loadChannels()
+                }
+            }.show()
     }
 
     private fun toggleFav(pos: Int) {

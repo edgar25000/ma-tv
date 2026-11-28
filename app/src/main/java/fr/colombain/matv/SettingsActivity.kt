@@ -26,6 +26,9 @@ class SettingsActivity : Activity() {
             startActivityForResult(Intent(this, SourceActivity::class.java), 1)
         }
         val refreshBtn = Ui.button(this, "Actualiser la liste des chaînes") { refresh() }
+        val filtersBtn = Ui.button(this, "Pays et catégories affichés") {
+            startActivityForResult(Intent(this, FiltersActivity::class.java), 3)
+        }
         updateBtn = Ui.button(this, "Mettre à jour l'appli") { checkUpdate() }
         val demoBtn = Ui.button(this, "Revenir aux chaînes de démo") {
             Store.clear(this)
@@ -39,7 +42,7 @@ class SettingsActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(title); addView(version)
-            for (b in listOf(sourceBtn, refreshBtn, updateBtn, demoBtn)) {
+            for (b in listOf(updateBtn, sourceBtn, filtersBtn, refreshBtn, demoBtn)) {
                 addView(b, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
             }
             addView(status)
@@ -54,7 +57,10 @@ class SettingsActivity : Activity() {
 
     @Deprecated("API simple suffisante ici")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (resultCode == RESULT_OK) { status.text = "Source enregistrée."; setResult(RESULT_OK) }
+        if (resultCode == RESULT_OK) {
+            status.text = if (requestCode == 3) "Affichage mis à jour." else "Source enregistrée."
+            setResult(RESULT_OK)
+        }
     }
 
     private fun refresh() {
