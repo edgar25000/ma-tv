@@ -30,6 +30,7 @@ class SearchActivity : Activity() {
         super.onCreate(savedInstanceState)
         val all = Session.all
         all.forEachIndexed { i, ch -> numbers[ch] = i + 1; folded[ch] = Favorites.fold(ch.name) }
+        Session.movies.forEach { folded[it] = Favorites.fold(it.name) }
         val d = { v: Float -> Ui.dp(this, v) }
 
         val title = Ui.text(this, "Rechercher", 28f)
@@ -72,7 +73,7 @@ class SearchActivity : Activity() {
     private fun filter(q: String) {
         val words = Favorites.fold(q).split(' ').filter { it.isNotBlank() }
         results = if (words.isEmpty()) emptyList()
-        else Session.all.filter { ch -> val n = folded[ch] ?: ""; words.all { n.contains(it) } }.take(300)
+        else (Session.all + Session.movies).filter { ch -> val n = folded[ch] ?: ""; words.all { n.contains(it) } }.take(300)
         count.text = when {
             words.isEmpty() -> "Tape quelques lettres, par exemple « arte » ou « 24 »."
             results.isEmpty() -> "Aucune chaîne trouvée."
@@ -83,6 +84,11 @@ class SearchActivity : Activity() {
 
     private fun watch(pos: Int) {
         if (pos !in results.indices) return
+        val r = results[pos]
+        if (numbers[r] == null) {   // un film
+            startActivity(Intent(this, MovieActivity::class.java).putExtra("url", r.url))
+            return
+        }
         Session.shown = results
         Session.nums = IntArray(results.size) { numbers[results[it]] ?: 0 }
         Session.index = pos
@@ -101,7 +107,7 @@ class SearchActivity : Activity() {
                 setPadding(Ui.dp(context, 16f), Ui.dp(context, 14f), Ui.dp(context, 16f), Ui.dp(context, 14f))
             }
             val ch = results[i]
-            t.text = "${numbers[ch] ?: ""}.   ${ch.name}      ·  ${ch.group}"
+            t.text = numbers[ch]?.let { "$it.   ${ch.name}      ·  ${ch.group}" } ?: "Film   ${ch.name}      ·  ${ch.group}"
             return t
         }
     }

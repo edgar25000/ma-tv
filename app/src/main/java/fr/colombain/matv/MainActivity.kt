@@ -34,7 +34,8 @@ class MainActivity : Activity() {
     private var all: List<Channel> = emptyList()
     private var shown: List<Channel> = emptyList()
     private var shownNums: IntArray = IntArray(0)
-    private var groups: List<String> = listOf(SEARCH, ALL, FAVS)
+    private var groups: List<String> = listOf(SEARCH, SETTINGS, ALL, FAVS)
+    private val base get() = groups.indexOf(ALL).coerceAtLeast(0)   // les entrées avant « Toutes » sont des actions
     private var favs: Set<String> = emptySet()
     private var groupIndex = 0
     private var isDemo = true
@@ -80,21 +81,22 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             setOnItemClickListener { _, _, pos, _ ->
-                if (pos == 0) openSearch() else { selectGroup(pos); list.requestFocus() }
+                when (groups.getOrNull(pos)) {
+                    SEARCH -> openSearch()
+                    SETTINGS -> startActivityForResult(Intent(this@MainActivity, SettingsActivity::class.java), 2)
+                    FILMS -> startActivity(Intent(this@MainActivity, FilmsActivity::class.java))
+                    else -> { selectGroup(pos); list.requestFocus() }
+                }
             }
             setOnKeyListener { _, code, e ->
                 if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_RIGHT) { list.requestFocus(); true } else false
             }
         }
-        val settings = Ui.button(this, "Réglages", Ui.BG, Ui.MUTED) {
-            startActivityForResult(Intent(this, SettingsActivity::class.java), 2)
-        }.apply { gravity = Gravity.CENTER_VERTICAL or Gravity.START }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(d(20f), d(32f), d(16f), d(24f))
             addView(logo)
             addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(settings, LinearLayout.LayoutParams(-1, -2))
         }
 
         // ── Centre : en-tête + liste des chaînes ───────────────────────
@@ -235,15 +237,18 @@ class MainActivity : Activity() {
             val saved = Store.load(this)
             Epg.load(this)
             val demo = saved.isEmpty()
-            val l = if (demo) Demo.channels else saved
-            val g = listOf(SEARCH, ALL, FAVS) + l.map { it.group }.distinct()
+            val everything = if (demo) Demo.channels else saved
+            val (movies, l) = everything.partition { Vod.isMovie(it) }
+            val actions = if (movies.isEmpty()) listOf(SEARCH, SETTINGS) else listOf(SEARCH, SETTINGS, FILMS)
+            val g = actions + listOf(ALL, FAVS) + l.map { it.group }.distinct()
             runOnUiThread {
                 all = l; isDemo = demo; groups = g
+                Session.movies = movies
                 favs = Favorites.all(this)
                 railAdapter.notifyDataSetChanged()
                 groupIndex = -1
-                selectGroup(1)
-                rail.setSelection(1)
+                selectGroup(base)
+                rail.setSelection(base)
                 list.requestFocus()
                 // Reprend la dernière chaîne regardée si elle existe encore
                 val last = Store.prefs(this).getString("last_url", null)
@@ -309,17 +314,17 @@ class MainActivity : Activity() {
     }
 
     private fun selectGroup(pos: Int, force: Boolean = false) {
-        if ((pos == groupIndex && !force) || pos !in groups.indices || pos == 0) return
+        if ((pos == groupIndex && !force) || pos !in groups.indices || pos < base) return
         groupIndex = pos
         val g = groups[pos]
         val idx = all.indices.filter {
-            when (pos) { 1 -> true; 2 -> all[it].url in favs; else -> all[it].group == g }
+            when (pos) { base -> true; base + 1 -> all[it].url in favs; else -> all[it].group == g }
         }
         shown = idx.map { all[it] }
         shownNums = IntArray(idx.size) { idx[it] + 1 }
         catTitle.text = when {
-            pos == 2 && shown.isEmpty() -> "Favoris — appui long sur OK sur une chaîne pour l'ajouter"
-            isDemo && pos == 1 -> "Toutes (démo)"
+            pos == base + 1 && shown.isEmpty() -> "Favoris — appui long sur OK sur une chaîne pour l'ajouter"
+            isDemo && pos == base -> "Toutes (démo)"
             else -> g
         }
         railAdapter.notifyDataSetChanged()
@@ -359,7 +364,7 @@ class MainActivity : Activity() {
         val on = Favorites.toggle(this, shown[pos].url)
         favs = Favorites.all(this)
         android.widget.Toast.makeText(this, if (on) "★ Ajoutée aux favoris" else "Retirée des favoris", android.widget.Toast.LENGTH_SHORT).show()
-        if (groupIndex == 2) { selectGroup(2, force = true) } else listAdapter.notifyDataSetChanged()
+        if (groupIndex == base + 1) { selectGroup(base + 1, force = true) } else listAdapter.notifyDataSetChanged()
     }
 
     private fun openSearch() {
@@ -385,7 +390,7 @@ class MainActivity : Activity() {
             if (i in shown.indices && i != list.selectedItemPosition) { list.setSelection(i); onChannelFocused(i) }
         } else if (Session.shown === all && all.isNotEmpty()) {
             // Le pavé numérique a basculé sur « Toutes »
-            groupIndex = -1; selectGroup(1); rail.setSelection(1)
+            groupIndex = -1; selectGroup(base); rail.setSelection(base)
             val i = Session.index
             if (i in shown.indices) { list.setSelection(i); onChannelFocused(i) }
         }
@@ -511,6 +516,8 @@ class MainActivity : Activity() {
         const val ALL = "Toutes"
         const val FAVS = "Favoris"
         const val SEARCH = "Rechercher"
+        const val SETTINGS = "Réglages"
+        const val FILMS = "Films"
 
         /** Sigle de la chaîne pour la vignette (ex. « France 24 English » → « F24 »). */
         fun short(name: String): String {
