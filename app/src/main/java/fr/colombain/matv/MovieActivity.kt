@@ -41,8 +41,12 @@ class MovieActivity : Activity() {
         view.player = p
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                android.widget.Toast.makeText(this@MovieActivity,
-                    "Lecture impossible (${error.errorCodeName})", android.widget.Toast.LENGTH_LONG).show()
+                val why = (error.cause?.message ?: error.message ?: "").take(160)
+                android.app.AlertDialog.Builder(this@MovieActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Lecture impossible")
+                    .setMessage("${error.errorCodeName}\n$why")
+                    .setPositiveButton("OK") { _, _ -> finish() }
+                    .show()
             }
         })
         p.setMediaItem(MediaItem.fromUri(url))
