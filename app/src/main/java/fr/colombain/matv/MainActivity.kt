@@ -54,6 +54,8 @@ class MainActivity : Activity() {
     private lateinit var progBar: LinearLayout
 
     private var preview: ExoPlayer? = null
+    private var splash: View? = null
+    private var splashShownAt = 0L
     private var previewUrl: String? = null
     private val ui = Handler(Looper.getMainLooper())
     private val railAdapter = RailAdapter()
@@ -179,12 +181,39 @@ class MainActivity : Activity() {
 
         // ── Assemblage ─────────────────────────────────────────────────
         val divider = View(this).apply { setBackgroundColor(Color.parseColor("#1E232C")) }
-        setContentView(LinearLayout(this).apply {
+        val home = LinearLayout(this).apply {
             setBackgroundColor(Ui.BG)
             addView(left, LinearLayout.LayoutParams(d(210f), -1))
             addView(divider, LinearLayout.LayoutParams(d(1f), -1))
             addView(center, LinearLayout.LayoutParams(0, -1, 1.15f))
             addView(right, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+
+        // ── Écran de lancement « FRED TV » (seulement à l'ouverture de l'appli) ──
+        val word = android.text.SpannableString("FRED TV").apply {
+            setSpan(android.text.style.ForegroundColorSpan(Ui.ACCENT), 5, 7, 0)
+        }
+        val brand = Ui.text(this, "", 84f).apply {
+            text = word
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            letterSpacing = 0.06f
+            gravity = Gravity.CENTER
+        }
+        val line = View(this).apply { background = Ui.rounded(Ui.ACCENT, d(2f).toFloat()) }
+        splash = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Ui.BG)
+            isClickable = true
+            addView(brand)
+            addView(line, LinearLayout.LayoutParams(d(120f), d(4f)).apply { topMargin = d(18f) })
+            visibility = if (savedInstanceState == null) View.VISIBLE else View.GONE
+        }
+        splashShownAt = System.currentTimeMillis()
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Ui.BG)
+            addView(home, FrameLayout.LayoutParams(-1, -1))
+            addView(splash, FrameLayout.LayoutParams(-1, -1))
         })
 
         val noFrame = ColorDrawable(Color.TRANSPARENT)
@@ -223,8 +252,18 @@ class MainActivity : Activity() {
                 onChannelFocused(if (pos >= 0) pos else 0)
                 if (autoplay && pos >= 0) watch(pos)
                 refreshGuideIfNeeded()
+                hideSplash()
             }
         }
+    }
+
+    private fun hideSplash() {
+        val v = splash ?: return
+        if (v.visibility != View.VISIBLE) return
+        val wait = (1200 - (System.currentTimeMillis() - splashShownAt)).coerceAtLeast(0)
+        ui.postDelayed({
+            v.animate().alpha(0f).setDuration(350).withEndAction { v.visibility = View.GONE }.start()
+        }, wait)
     }
 
     // Guide des programmes : mis à jour en arrière-plan s'il a plus de 20 h
