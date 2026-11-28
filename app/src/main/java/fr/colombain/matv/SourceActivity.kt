@@ -51,9 +51,13 @@ class SourceActivity : Activity() {
         }
 
         val m3u = Ui.field(this, "Lien de la playlist M3U  (https://…)", prefs.getString("m3u", "")!!)
+        val freebox = Ui.button(this, "Abonné Free : utiliser les chaînes de ma Freebox") {
+            m3u.setText(SourceLoader.FREEBOX)
+        }
         mBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(m3u)
+            addView(freebox, lp(gap))
         }
 
         status = Ui.text(this, "", 16f, Ui.MUTED)

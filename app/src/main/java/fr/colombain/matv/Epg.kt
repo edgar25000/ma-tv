@@ -26,6 +26,7 @@ object Epg {
         if (demo) return DEMO_URL
         val p = Store.prefs(c)
         p.getString("epg_url", null)?.takeIf { it.isNotBlank() }?.let { return it }
+        if (p.getString("m3u", "")!!.contains("mafreebox.freebox.fr") && p.getString("type", null) == "m3u") return DEMO_URL
         if (p.getString("type", null) == "xtream") {
             val s = SourceLoader.normalizeServer(p.getString("server", "")!!)
             val u = java.net.URLEncoder.encode(p.getString("user", "")!!, "UTF-8")
@@ -44,6 +45,7 @@ object Epg {
     /** Clé de comparaison d'un nom de chaîne : « BFM TV HD » → « bfmtv ». */
     fun key(name: String): String {
         var k = Favorites.fold(name).replace(Regex("^[a-z]{2}\\s*[:|]\\s*"), "")
+            .replace(Regex("^\\d+\\s*-\\s*"), "").replace(Regex("\\(.*?\\)"), "")
         k = k.replace(Regex("\\b(hd|fhd|uhd|4k|sd|hevc|h265|fr|france)\\b"), "")
         return k.replace(Regex("[^a-z0-9]"), "")
     }

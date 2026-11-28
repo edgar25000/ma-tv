@@ -80,7 +80,37 @@ object SourceLoader {
     /** Lien du guide trouvé dans l'en-tête de la dernière playlist M3U (url-tvg / x-tvg-url). */
     @Volatile var lastEpgUrl: String = ""
 
-    fun loadM3u(urlRaw: String): List<Channel> = parseM3u(get(urlRaw.trim()))
+    const val FREEBOX = "http://mafreebox.freebox.fr/freeboxtv/playlist.m3u"
+
+    fun loadM3u(urlRaw: String): List<Channel> {
+        val list = parseM3u(get(urlRaw.trim()))
+        return if (list.any { it.url.contains("mafreebox.freebox.fr") }) cleanFreebox(list) else list
+    }
+
+    /**
+     * La playlist Freebox propose chaque chaîne en plusieurs versions (auto, HD, bas débit, TNT…).
+     * On garde une seule version par chaîne (de préférence « auto ») et un nom propre : « 2 - France 2 (auto) » → « France 2 ».
+     */
+    fun cleanFreebox(list: List<Channel>): List<Channel> {
+        fun rank(n: String) = when {
+            n.contains("(auto)", true) -> 0
+            n.contains("HD", false) && !n.contains("TNT") -> 1
+            n.contains("(standard)", true) -> 2
+            n.contains("TNT") -> 4
+            else -> 3
+        }
+        val byNumber = LinkedHashMap<String, Channel>()
+        for (ch in list) {
+            val num = Regex("^(\\d+)\\s*-").find(ch.name)?.groupValues?.get(1) ?: ch.name
+            val best = byNumber[num]
+            if (best == null || rank(ch.name) < rank(best.name)) byNumber[num] = ch
+        }
+        return byNumber.values.map { ch ->
+            val clean = ch.name.replace(Regex("^\\d+\\s*-\\s*"), "").replace(Regex("\\s*\\(.*?\\)"), "")
+                .replace(Regex("\\s+HD$"), "").trim()
+            ch.copy(name = clean, group = if (ch.group == "Autres") "Freebox TV" else ch.group)
+        }
+    }
 
     /** Lit une playlist M3U depuis n'importe quelle source (lien ou fichier). */
     fun parseM3u(stream: InputStream): List<Channel> {
