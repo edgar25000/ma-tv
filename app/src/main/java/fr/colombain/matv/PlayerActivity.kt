@@ -17,12 +17,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
@@ -61,25 +56,7 @@ class PlayerActivity : Activity() {
             })
         })
 
-        // Réseau : se présente comme un lecteur, suit les redirections http ↔ https
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("MaTV/1.0")
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8000)
-            .setReadTimeoutMs(8000)
-
-        // Démarrage rapide : on lance l'image dès ~1 s de vidéo en réserve
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
-            .build()
-
-        // Décodeur matériel en priorité, bascule automatique si un format coince
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
-
-        val p = ExoPlayer.Builder(this, renderers)
-            .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
-            .build()
+        val p = Players.create(this)
         player = p
         view.player = p
 
