@@ -15,7 +15,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "0.0.$buildNumber"
+        versionName = "0.1.$buildNumber"
     }
 
     // Clé de signature fixe : indispensable pour installer les mises à jour par-dessus
@@ -42,4 +42,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    // Lecteur vidéo de Google (Media3) : uniquement les morceaux utiles
+    val media3 = "1.5.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
 }
