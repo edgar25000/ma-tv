@@ -1,0 +1,137 @@
+package fr.colombain.matv
+
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.BufferedReader
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+// Téléchargement de la liste des chaînes (Xtream ou M3U) — à appeler hors du fil principal
+object SourceLoader {
+
+    fun normalizeServer(raw: String): String {
+        var s = raw.trim().trimEnd('/')
+        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
+        return s
+    }
+
+    fun loadXtream(serverRaw: String, user: String, pass: String): List<Channel> {
+        val server = normalizeServer(serverRaw)
+        val u = URLEncoder.encode(user, "UTF-8")
+        val p = URLEncoder.encode(pass, "UTF-8")
+        val base = "$server/player_api.php?username=$u&password=$p"
+
+        // 1. Vérifie les identifiants
+        val auth = get(base).bufferedReader().use { it.readText() }
+        if (auth.contains("\"auth\":0") || !auth.contains("user_info")) {
+            throw IllegalStateException("Identifiants refusés par le serveur")
+        }
+
+        // 2. Catégories
+        val cats = HashMap<String, String>()
+        JsonReader(InputStreamReader(get("$base&action=get_live_categories"), "UTF-8")).use { r ->
+            r.beginArray()
+            while (r.hasNext()) {
+                var id = ""; var name = ""
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "category_id" -> id = str(r)
+                        "category_name" -> name = str(r)
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                cats[id] = name
+            }
+            r.endArray()
+        }
+
+        // 3. Chaînes en direct
+        val out = ArrayList<Channel>(4096)
+        JsonReader(InputStreamReader(get("$base&action=get_live_streams"), "UTF-8")).use { r ->
+            r.beginArray()
+            while (r.hasNext()) {
+                var id = ""; var name = ""; var cat = ""; var epg = ""; var logo = ""
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "stream_id" -> id = str(r)
+                        "name" -> name = str(r)
+                        "category_id" -> cat = str(r)
+                        "epg_channel_id" -> epg = str(r)
+                        "stream_icon" -> logo = str(r)
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                if (id.isNotEmpty()) {
+                    out.add(Channel(cats[cat] ?: "Autres", name.trim(), "$server/live/$user/$pass/$id.ts", epg, logo))
+                }
+            }
+            r.endArray()
+        }
+        return out
+    }
+
+    fun loadM3u(urlRaw: String): List<Channel> {
+        val out = ArrayList<Channel>(4096)
+        BufferedReader(InputStreamReader(get(urlRaw.trim()), "UTF-8")).use { r ->
+            var name = ""; var group = "Autres"; var epg = ""; var logo = ""
+            var pending = false
+            while (true) {
+                val line = r.readLine()?.trim() ?: break
+                if (line.isEmpty()) continue
+                if (line.startsWith("#EXTINF")) {
+                    name = line.substringAfterLast(',').trim()
+                    group = attr(line, "group-title").ifEmpty { "Autres" }
+                    epg = attr(line, "tvg-id")
+                    logo = attr(line, "tvg-logo")
+                    if (name.isEmpty()) name = attr(line, "tvg-name")
+                    pending = true
+                } else if (line.startsWith("#EXTGRP:")) {
+                    group = line.removePrefix("#EXTGRP:").trim()
+                } else if (!line.startsWith("#") && pending) {
+                    out.add(Channel(group, name, line, epg, logo))
+                    pending = false
+                }
+            }
+        }
+        if (out.isEmpty()) throw IllegalStateException("Aucune chaîne trouvée dans ce lien")
+        return out
+    }
+
+    private fun attr(line: String, key: String): String {
+        val i = line.indexOf("$key=\"")
+        if (i < 0) return ""
+        val start = i + key.length + 2
+        val end = line.indexOf('"', start)
+        return if (end > start) line.substring(start, end).trim() else ""
+    }
+
+    private fun str(r: JsonReader): String = when (r.peek()) {
+        JsonToken.NULL -> { r.nextNull(); "" }
+        JsonToken.STRING, JsonToken.NUMBER -> r.nextString()
+        JsonToken.BOOLEAN -> r.nextBoolean().toString()
+        else -> { r.skipValue(); "" }
+    }
+
+    fun get(url: String, redirects: Int = 5): InputStream {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 30_000
+        c.instanceFollowRedirects = false
+        c.setRequestProperty("User-Agent", "MaTV/1.0")
+        val code = c.responseCode
+        if (code in 300..399 && redirects > 0) {
+            val loc = c.getHeaderField("Location") ?: throw IllegalStateException("Redirection sans adresse")
+            c.disconnect()
+            return get(URL(URL(url), loc).toString(), redirects - 1)
+        }
+        if (code !in 200..299) throw IllegalStateException("Le serveur répond : erreur $code")
+        return c.inputStream
+    }
+}
